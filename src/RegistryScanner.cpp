@@ -84,7 +84,7 @@ void RegistryScanner::ScanHive(HKEY root, RegHive hive, REGSAM view) {
             checked = installLoc;
         } else if (!uninstStr.empty() && !Utils::IsMsiCommand(uninstStr)) {
             std::wstring exe = Utils::ExtractExePath(uninstStr);
-            if (!exe.empty() && Utils::PathMissing(exe)) {
+            if (Utils::IsAbsolutePath(exe) && Utils::PathMissing(exe)) {
                 reason = L"деинсталлятор не найден: " + exe;
                 checked = exe;
                 size_t p = exe.find_last_of(L"\\/");
@@ -97,7 +97,7 @@ void RegistryScanner::ScanHive(HKEY root, RegHive hive, REGSAM view) {
         bool aliveByIcon = false;
         if (!iconPath.empty()) {
             std::wstring ip = Utils::ExtractExePath(iconPath);
-            if (!ip.empty() && !Utils::MissingExact(ip)) aliveByIcon = true;
+            if (Utils::IsAbsolutePath(ip) && !Utils::MissingExact(ip)) aliveByIcon = true;
         }
 
         if (!reason.empty() && !aliveByIcon) {

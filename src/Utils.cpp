@@ -90,4 +90,9 @@ bool IsMsiCommand(const std::wstring& command) {
         || low.find(L"rundll32") != std::wstring::npos;
 }
 
+bool IsAbsolutePath(const std::wstring& p) {
+    if (p.size() >= 3 && p[1] == L':' && (p[2] == L'\\' || p[2] == L'/')) return true;
+    return p.size() >= 2 && p[0] == L'\\' && p[1] == L'\\';   // сетевой путь
+}
+
 } // namespace Utils
