@@ -106,7 +106,7 @@ void RegistryScanner::ScanHive(HKEY root, RegHive hive, REGSAM view) {
                       || Utils::DriveMissing(checked)
                       || low.find(L"package cache") != std::wstring::npos
                       || low.find(L"\\windows\\") != std::wstring::npos;
-            found_.emplace_back(hive, subName, displayName, reason, !risky);
+            found_.emplace_back(hive, subName, displayName, reason, !risky, checked);
         }
     }
     RegCloseKey(uninstall);

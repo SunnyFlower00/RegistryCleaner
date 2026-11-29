@@ -3,3 +3,5 @@
 *.obj
 backup/
 .vscode/
+*.res
+RegistryCleaner.exe
