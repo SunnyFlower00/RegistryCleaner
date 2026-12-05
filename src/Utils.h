@@ -16,4 +16,10 @@ namespace Utils {
 
     std::wstring ExtractExePath(const std::wstring& command);
     bool IsMsiCommand(const std::wstring& command);
+
+    std::string ToUtf8(const std::wstring& s);
+    std::wstring FromUtf8(const std::string& s);
+    bool ReadFileUtf8(const std::wstring& path, std::wstring& out);
+    bool WriteFileUtf8(const std::wstring& path, const std::wstring& text, bool bom);
+    std::wstring Timestamp();   // "ГГГГ-ММ-ДД ЧЧ:ММ:СС"
 }

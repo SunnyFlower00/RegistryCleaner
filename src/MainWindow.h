@@ -1,7 +1,9 @@
 #pragma once
 #include "Platform.h"
+#include <string>
 #include <vector>
 #include "UninstallEntry.h"
+#include "IgnoreList.h"
 
 class MainWindow {
 public:
@@ -21,9 +23,15 @@ private:
     void FillList();
     void SetAllChecks(bool onlyConfident, bool value);
     void DeleteChecked();
+    void ExportReport();
+    void OpenLog();
+    void ResetIgnore();
+    void ToggleIgnore(size_t entryIndex);
+    void UpdateButtons();
+    bool IsChecked(HWND box) const;   // нужен для флажка "Показывать игнорируемые"
     void SetStatus(const std::wstring& text);
 
-    void ShowContextMenu(int index);
+    void ShowContextMenu(int row);
     void OpenLocation(const UninstallEntry& e);
     void ShowInRegedit(const UninstallEntry& e);
     void CopyText(const std::wstring& text);
@@ -32,9 +40,14 @@ private:
     HWND list_ = nullptr;
     HWND status_ = nullptr;
     HWND btnScan_ = nullptr, btnSelect_ = nullptr, btnClear_ = nullptr, btnDelete_ = nullptr;
+    HWND btnExport_ = nullptr, btnLog_ = nullptr, btnResetIgnore_ = nullptr;
+    HWND chkShowIgnored_ = nullptr;
+    bool isAdmin_ = false;
     HFONT font_ = nullptr;
     HINSTANCE instance_ = nullptr;
 
-    std::vector<UninstallEntry> entries_;
+    std::vector<UninstallEntry> entries_;   // все найденные записи
+    std::vector<size_t> view_;              // строка таблицы -> индекс в entries_
+    IgnoreList ignore_;
     int total_ = 0;
 };

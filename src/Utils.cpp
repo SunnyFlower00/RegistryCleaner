@@ -95,4 +95,62 @@ bool IsAbsolutePath(const std::wstring& p) {
     return p.size() >= 2 && p[0] == L'\\' && p[1] == L'\\';   // сетевой путь
 }
 
+std::string ToUtf8(const std::wstring& s) {
+    if (s.empty()) return "";
+    int n = WideCharToMultiByte(CP_UTF8, 0, s.c_str(), (int)s.size(), nullptr, 0, nullptr, nullptr);
+    std::string out(n, '\0');
+    WideCharToMultiByte(CP_UTF8, 0, s.c_str(), (int)s.size(), &out[0], n, nullptr, nullptr);
+    return out;
+}
+
+std::wstring FromUtf8(const std::string& s) {
+    if (s.empty()) return L"";
+    int n = MultiByteToWideChar(CP_UTF8, 0, s.c_str(), (int)s.size(), nullptr, 0);
+    std::wstring out(n, L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, s.c_str(), (int)s.size(), &out[0], n);
+    return out;
+}
+
+bool ReadFileUtf8(const std::wstring& path, std::wstring& out) {
+    HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
+                           OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    DWORD size = GetFileSize(h, nullptr);
+    std::string buf(size, '\0');
+    DWORD read = 0;
+    BOOL ok = (size == 0) ? TRUE : ReadFile(h, &buf[0], size, &read, nullptr);
+    CloseHandle(h);
+    if (!ok) return false;
+    buf.resize(read);
+    if (buf.size() >= 3 && (unsigned char)buf[0] == 0xEF &&
+        (unsigned char)buf[1] == 0xBB && (unsigned char)buf[2] == 0xBF)
+        buf.erase(0, 3);
+    out = FromUtf8(buf);
+    return true;
+}
+
+bool WriteFileUtf8(const std::wstring& path, const std::wstring& text, bool bom) {
+    HANDLE h = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr,
+                           CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    DWORD written = 0;
+    bool ok = true;
+    if (bom) {
+        const unsigned char b[3] = { 0xEF, 0xBB, 0xBF };
+        ok = WriteFile(h, b, 3, &written, nullptr) != FALSE;
+    }
+    std::string bytes = ToUtf8(text);
+    if (ok && !bytes.empty())
+        ok = WriteFile(h, bytes.data(), (DWORD)bytes.size(), &written, nullptr) != FALSE;
+    CloseHandle(h);
+    return ok;
+}
+
+std::wstring Timestamp() {
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    return Num(t.wYear) + L"-" + Pad2(t.wMonth) + L"-" + Pad2(t.wDay) + L" " +
+           Pad2(t.wHour) + L":" + Pad2(t.wMinute) + L":" + Pad2(t.wSecond);
+}
+
 } // namespace Utils

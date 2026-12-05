@@ -5,3 +5,7 @@ backup/
 .vscode/
 *.res
 RegistryCleaner.exe
+build/
+*.res
+*.log
+ignored.txt
