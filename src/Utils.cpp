@@ -153,4 +153,54 @@ std::wstring Timestamp() {
            Pad2(t.wHour) + L":" + Pad2(t.wMinute) + L":" + Pad2(t.wSecond);
 }
 
+std::wstring ExpandEnv(const std::wstring& s) {
+    if (s.find(L'%') == std::wstring::npos) return s;
+    DWORD n = ExpandEnvironmentStringsW(s.c_str(), nullptr, 0);
+    if (n == 0) return s;
+    std::wstring r(n, L'\0');
+    ExpandEnvironmentStringsW(s.c_str(), &r[0], n);
+    r.resize(n - 1);
+    return r;
+}
+
+std::wstring ExtractExeFile(const std::wstring& command) {
+    std::wstring p = ExtractExePath(command);
+    std::wstring low = ToLower(p);
+    if (low.size() < 5 || low.compare(low.size() - 4, 4, L".exe") != 0) return L"";
+    return IsAbsolutePath(p) ? p : L"";
+}
+
+// Предполагается, что файл уже признан отсутствующим
+bool ConfidentlyStale(const std::wstring& p) {
+    if (DriveMissing(p) || LooksRelocated(p)) return false;
+    std::wstring low = ToLower(p);
+    if (low.find(L"\\windows\\") != std::wstring::npos ||
+        low.find(L"package cache") != std::wstring::npos) return false;
+    size_t pos = p.find_last_of(L"\\/");
+    if (pos == std::wstring::npos) return false;
+    return PathMissing(p.substr(0, pos));      // нет и папки программы
+}
+
+bool LooksRelocated(const std::wstring& path) {
+    if (path.size() < 4 || path[1] != L':') return false;
+
+    std::wstring rest = path.substr(3);                 // после "D:\"
+    while (!rest.empty() && (rest.back() == L'\\' || rest.back() == L'/'))
+        rest.pop_back();
+    size_t sl = rest.find_first_of(L"\\/");
+    std::wstring folder = (sl == std::wstring::npos) ? rest : rest.substr(0, sl);
+    if (folder.empty()) return false;
+
+    const wchar_t drives[2] = { path[0], L'C' };
+    const wchar_t* bases[] = { L":\\Program Files\\", L":\\Program Files (x86)\\" };
+
+    for (wchar_t d : drives) {
+        for (const wchar_t* b : bases) {
+            std::wstring candidate = std::wstring(1, d) + b + folder;
+            if (!MissingExact(candidate)) return true;
+        }
+    }
+    return false;
+}
+
 } // namespace Utils

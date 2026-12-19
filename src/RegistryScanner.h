@@ -1,22 +1,18 @@
 #pragma once
 #include <string>
 #include <vector>
-#include "Platform.h"
-#include "UninstallEntry.h"
+#include "IScanner.h"
 
-class RegistryScanner {
+// Установленные программы: раздел Uninstall
+class RegistryScanner : public IScanner {
 public:
-    // Сканирует реестр и возвращает найденные устаревшие записи
-    std::vector<UninstallEntry> Scan();
-
-    // Сколько записей проверено при последнем сканировании
-    int TotalChecked() const { return total_; }
+    std::wstring Name() const override { return L"Установленные программы"; }
+    std::vector<RegistryItem> Scan() override;
+    int TotalChecked() const override { return total_; }
 
 private:
     void ScanHive(HKEY root, RegHive hive, REGSAM view);
-    static bool ReadString(HKEY key, const wchar_t* value, std::wstring& out);
-    static bool ReadDword(HKEY key, const wchar_t* value, DWORD& out);
 
-    std::vector<UninstallEntry> found_;
+    std::vector<RegistryItem> found_;
     int total_ = 0;
 };

@@ -1,6 +1,6 @@
 #pragma once
 #include <string>
-#include "UninstallEntry.h"
+#include "RegistryItem.h"
 
 class BackupManager {
 public:
@@ -8,7 +8,7 @@ public:
     bool Prepare();
 
     // Экспортирует одну запись в .reg-файл
-    bool Backup(const UninstallEntry& entry);
+    bool Backup(const RegistryItem& entry);
 
     const std::wstring& Directory() const { return dir_; }
 

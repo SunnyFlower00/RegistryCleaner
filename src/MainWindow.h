@@ -2,7 +2,9 @@
 #include "Platform.h"
 #include <string>
 #include <vector>
-#include "UninstallEntry.h"
+#include <memory>
+#include "IScanner.h"
+#include "RegistryItem.h"
 #include "IgnoreList.h"
 
 class MainWindow {
@@ -32,8 +34,8 @@ private:
     void SetStatus(const std::wstring& text);
 
     void ShowContextMenu(int row);
-    void OpenLocation(const UninstallEntry& e);
-    void ShowInRegedit(const UninstallEntry& e);
+    void OpenLocation(const RegistryItem& e);
+    void ShowInRegedit(const RegistryItem& e);
     void CopyText(const std::wstring& text);
 
     HWND hwnd_ = nullptr;
@@ -46,8 +48,9 @@ private:
     HFONT font_ = nullptr;
     HINSTANCE instance_ = nullptr;
 
-    std::vector<UninstallEntry> entries_;   // все найденные записи
+    std::vector<RegistryItem> entries_;   // все найденные записи
     std::vector<size_t> view_;              // строка таблицы -> индекс в entries_
+    std::vector<std::unique_ptr<IScanner>> scanners_;
     IgnoreList ignore_;
     int total_ = 0;
 };

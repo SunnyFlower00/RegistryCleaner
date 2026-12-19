@@ -3,8 +3,8 @@
 
 IgnoreList::IgnoreList() : path_(Utils::ExeDir() + L"\\ignored.txt") {}
 
-std::wstring IgnoreList::KeyOf(const UninstallEntry& e) {
-    return e.HiveTag() + L"|" + e.KeyName();
+std::wstring IgnoreList::KeyOf(const RegistryItem& e) {
+    return e.IgnoreKey();
 }
 
 bool IgnoreList::Load() {
@@ -29,7 +29,7 @@ bool IgnoreList::Save() const {
     return Utils::WriteFileUtf8(path_, text, false);
 }
 
-bool IgnoreList::Contains(const UninstallEntry& e) const { return keys_.count(KeyOf(e)) > 0; }
-void IgnoreList::Add(const UninstallEntry& e)           { keys_.insert(KeyOf(e)); }
-void IgnoreList::Remove(const UninstallEntry& e)        { keys_.erase(KeyOf(e)); }
+bool IgnoreList::Contains(const RegistryItem& e) const { return keys_.count(KeyOf(e)) > 0; }
+void IgnoreList::Add(const RegistryItem& e)           { keys_.insert(KeyOf(e)); }
+void IgnoreList::Remove(const RegistryItem& e)        { keys_.erase(KeyOf(e)); }
 void IgnoreList::Clear()                                { keys_.clear(); }

@@ -15,9 +15,18 @@ bool BackupManager::Prepare() {
     return true;
 }
 
-bool BackupManager::Backup(const UninstallEntry& e) {
+// Для значений автозапуска экспортируется весь ключ Run/RunOnce.
+// Имя файла делаем уникальным, чтобы копии одного ключа не затирали друг друга.
+bool BackupManager::Backup(const RegistryItem& e) {
     if (dir_.empty()) return false;
-    std::wstring file = dir_ + L"\\" + e.HiveTag() + L"_" + SafeFileName(e.KeyName()) + L".reg";
+
+    std::wstring base = e.CategoryTag() + L"_" + e.HiveTag() + L"_" + SafeFileName(e.KeyName());
+    if (e.IsValue()) base += L"_" + SafeFileName(e.ValueName());
+
+    std::wstring file = dir_ + L"\\" + base + L".reg";
+    for (int i = 2; GetFileAttributesW(file.c_str()) != INVALID_FILE_ATTRIBUTES; ++i)
+        file = dir_ + L"\\" + base + L"_" + Utils::Num(i) + L".reg";
+
     std::wstring args = L"export \"" + e.FullRegPath() + L"\" \"" + file + L"\" /y " + e.RegViewFlag();
     return RunReg(args);
 }
@@ -30,6 +39,7 @@ std::wstring BackupManager::SafeFileName(const std::wstring& s) {
                   c == L'{' || c == L'}' || c == L'.';
         r += ok ? c : L'_';
     }
+    if (r.size() > 60) r.resize(60);
     return r;
 }
 

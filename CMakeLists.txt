@@ -22,6 +22,9 @@ add_library(core STATIC
     src/IgnoreList.cpp
     src/ActionLog.cpp
     src/ReportExporter.cpp
+    src/RegistryReader.cpp
+    src/AutorunScanner.cpp
+    src/AppPathsScanner.cpp
 )
 target_include_directories(core PUBLIC src)
 target_link_libraries(core PUBLIC advapi32)

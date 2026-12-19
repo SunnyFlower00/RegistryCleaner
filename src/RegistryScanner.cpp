@@ -1,8 +1,12 @@
 #include "RegistryScanner.h"
+#include "RegistryReader.h"
 #include "Utils.h"
-#include <cwchar>
 
-std::vector<UninstallEntry> RegistryScanner::Scan() {
+namespace {
+const wchar_t* kUninstall = L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall";
+}
+
+std::vector<RegistryItem> RegistryScanner::Scan() {
     found_.clear();
     total_ = 0;
     ScanHive(HKEY_LOCAL_MACHINE, RegHive::LocalMachine64, KEY_WOW64_64KEY);
@@ -11,44 +15,9 @@ std::vector<UninstallEntry> RegistryScanner::Scan() {
     return found_;
 }
 
-bool RegistryScanner::ReadString(HKEY key, const wchar_t* value, std::wstring& out) {
-    DWORD type = 0, size = 0;
-    if (RegQueryValueExW(key, value, nullptr, &type, nullptr, &size) != ERROR_SUCCESS)
-        return false;
-    if (type != REG_SZ && type != REG_EXPAND_SZ)
-        return false;
-
-    std::wstring buf(size / sizeof(wchar_t) + 1, L'\0');
-    DWORD sz = size;
-    if (RegQueryValueExW(key, value, nullptr, nullptr,
-                         reinterpret_cast<LPBYTE>(&buf[0]), &sz) != ERROR_SUCCESS)
-        return false;
-    buf.resize(wcslen(buf.c_str()));
-
-    if (type == REG_EXPAND_SZ) {
-        DWORD n = ExpandEnvironmentStringsW(buf.c_str(), nullptr, 0);
-        if (n > 0) {
-            std::wstring e(n, L'\0');
-            ExpandEnvironmentStringsW(buf.c_str(), &e[0], n);
-            e.resize(n - 1);
-            buf = e;
-        }
-    }
-    out = buf;
-    return true;
-}
-
-bool RegistryScanner::ReadDword(HKEY key, const wchar_t* value, DWORD& out) {
-    DWORD type = 0, size = sizeof(DWORD);
-    return RegQueryValueExW(key, value, nullptr, &type,
-                            reinterpret_cast<LPBYTE>(&out), &size) == ERROR_SUCCESS
-           && type == REG_DWORD;
-}
-
 void RegistryScanner::ScanHive(HKEY root, RegHive hive, REGSAM view) {
-    const wchar_t* path = L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall";
     HKEY uninstall;
-    if (RegOpenKeyExW(root, path, 0, KEY_READ | view, &uninstall) != ERROR_SUCCESS)
+    if (RegOpenKeyExW(root, kUninstall, 0, KEY_READ | view, &uninstall) != ERROR_SUCCESS)
         return;
 
     wchar_t subName[256];
@@ -64,11 +33,11 @@ void RegistryScanner::ScanHive(HKEY root, RegHive hive, REGSAM view) {
 
         std::wstring displayName, installLoc, uninstStr, iconPath;
         DWORD sysComp = 0;
-        ReadString(sub, L"DisplayName", displayName);
-        ReadString(sub, L"InstallLocation", installLoc);
-        ReadString(sub, L"UninstallString", uninstStr);
-        ReadString(sub, L"DisplayIcon", iconPath);
-        ReadDword(sub, L"SystemComponent", sysComp);
+        RegistryReader::ReadString(sub, L"DisplayName", displayName);
+        RegistryReader::ReadString(sub, L"InstallLocation", installLoc);
+        RegistryReader::ReadString(sub, L"UninstallString", uninstStr);
+        RegistryReader::ReadString(sub, L"DisplayIcon", iconPath);
+        RegistryReader::ReadDword(sub, L"SystemComponent", sysComp);
         RegCloseKey(sub);
 
         if (sysComp == 1 || displayName.empty()) continue;
@@ -76,8 +45,8 @@ void RegistryScanner::ScanHive(HKEY root, RegHive hive, REGSAM view) {
 
         installLoc = Utils::Trim(installLoc);
         std::wstring reason;
-        std::wstring checked;       // какой путь проверяли
-        bool partial = false;       // файла нет, а папка программы есть
+        std::wstring checked;
+        bool partial = false;
 
         if (!installLoc.empty() && Utils::PathMissing(installLoc)) {
             reason = L"папка установки не существует: " + installLoc;
@@ -93,7 +62,6 @@ void RegistryScanner::ScanHive(HKEY root, RegHive hive, REGSAM view) {
             }
         }
 
-        // если файл из DisplayIcon существует, программа жива
         bool aliveByIcon = false;
         if (!iconPath.empty()) {
             std::wstring ip = Utils::ExtractExePath(iconPath);
@@ -104,9 +72,12 @@ void RegistryScanner::ScanHive(HKEY root, RegHive hive, REGSAM view) {
             std::wstring low = Utils::ToLower(reason);
             bool risky = partial
                       || Utils::DriveMissing(checked)
+                      || Utils::LooksRelocated(checked)
                       || low.find(L"package cache") != std::wstring::npos
                       || low.find(L"\\windows\\") != std::wstring::npos;
-            found_.emplace_back(hive, subName, displayName, reason, !risky, checked);
+            found_.emplace_back(ItemCategory::Uninstall, hive,
+                                std::wstring(kUninstall) + L"\\" + subName, L"",
+                                displayName, reason, !risky, checked);
         }
     }
     RegCloseKey(uninstall);

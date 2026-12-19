@@ -1,9 +1,9 @@
 #pragma once
 #include <string>
-#include "UninstallEntry.h"
+#include "RegistryItem.h"
 
 class EntryRemover {
 public:
     // Удаляет ключ записи из реестра. При неудаче пишет причину в error.
-    static bool Remove(const UninstallEntry& entry, std::wstring& error);
+    static bool Remove(const RegistryItem& entry, std::wstring& error);
 };

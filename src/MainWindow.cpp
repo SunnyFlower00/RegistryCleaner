@@ -15,6 +15,8 @@
 #include "EntryRemover.h"
 #include "ReportExporter.h"
 #include "ActionLog.h"
+#include "AutorunScanner.h"
+#include "AppPathsScanner.h"
 
 namespace {
 const wchar_t* kClassName = L"RegistryCleanerWindow";
@@ -60,6 +62,10 @@ bool MainWindow::Create(HINSTANCE instance, int showCmd) {
     title += isAdmin_ ? L" (администратор)" : L" (режим просмотра)";
 
     ignore_.Load();
+
+    scanners_.push_back(std::make_unique<RegistryScanner>());
+    scanners_.push_back(std::make_unique<AutorunScanner>());
+    scanners_.push_back(std::make_unique<AppPathsScanner>());
 
     hwnd_ = CreateWindowExW(0, kClassName, title.c_str(), WS_OVERLAPPEDWINDOW,
                             CW_USEDEFAULT, CW_USEDEFAULT, 1150, 620,
@@ -156,9 +162,9 @@ void MainWindow::OnCreate() {
         LVS_EX_CHECKBOXES | LVS_EX_FULLROWSELECT | LVS_EX_GRIDLINES | LVS_EX_DOUBLEBUFFER);
 
     struct Col { const wchar_t* title; int width; };
-    const Col cols[] = { { L"Программа", 280 }, { L"Уверенность", 120 },
-                         { L"Раздел", 110 }, { L"Причина", 700 } };
-    for (int i = 0; i < 4; ++i) {
+    const Col cols[] = { { L"Программа", 250 }, { L"Категория", 130 }, { L"Уверенность", 120 },
+                         { L"Раздел", 110 }, { L"Причина", 650 } };
+    for (int i = 0; i < 5; ++i) {
         LVCOLUMNW c = {};
         c.mask = LVCF_TEXT | LVCF_WIDTH;
         c.pszText = const_cast<LPWSTR>(cols[i].title);
@@ -251,12 +257,16 @@ void MainWindow::Scan() {
     HCURSOR old = SetCursor(LoadCursor(nullptr, IDC_WAIT));
     SetStatus(L"Сканирование...");
 
-    RegistryScanner scanner;
-    entries_ = scanner.Scan();
-    total_ = scanner.TotalChecked();
+    entries_.clear();
+    total_ = 0;
+    for (auto& s : scanners_) {
+        std::vector<RegistryItem> found = s->Scan();
+        total_ += s->TotalChecked();
+        entries_.insert(entries_.end(), found.begin(), found.end());
+    }
 
     std::stable_sort(entries_.begin(), entries_.end(),
-        [](const UninstallEntry& a, const UninstallEntry& b) {
+        [](const RegistryItem& a, const RegistryItem& b) {
             return a.IsConfident() && !b.IsConfident();
         });
 
@@ -279,7 +289,7 @@ void MainWindow::FillList() {
     }
 
     for (size_t row = 0; row < view_.size(); ++row) {
-        const UninstallEntry& e = entries_[view_[row]];
+        const RegistryItem& e = entries_[view_[row]];
         bool ign = ignore_.Contains(e);
 
         LVITEMW it = {};
@@ -294,9 +304,10 @@ void MainWindow::FillList() {
             si.pszText = const_cast<LPWSTR>(s.c_str());
             SendMessageW(list_, LVM_SETITEMTEXTW, r, reinterpret_cast<LPARAM>(&si));
         };
-        setText(1, ign ? L"Игнорируется" : (e.IsConfident() ? L"Высокая" : L"Нужна проверка"));
-        setText(2, e.HiveLabel());
-        setText(3, e.Reason());
+        setText(1, e.CategoryLabel());
+        setText(2, ign ? L"Игнорируется" : (e.IsConfident() ? L"Высокая" : L"Нужна проверка"));
+        setText(3, e.HiveLabel());
+        setText(4, e.Reason());
     }
 
     SetStatus(L"Проверено записей: " + Utils::Num(total_) +
@@ -308,7 +319,7 @@ void MainWindow::FillList() {
 void MainWindow::SetAllChecks(bool onlyConfident, bool value) {
     int n = ListView_GetItemCount(list_);
     for (int i = 0; i < n; ++i) {
-        const UninstallEntry& e = entries_[view_[i]];
+        const RegistryItem& e = entries_[view_[i]];
         if (value && ignore_.Contains(e)) continue;
         if (onlyConfident && !e.IsConfident()) continue;
         ListView_SetCheckState(list_, i, value ? TRUE : FALSE);
@@ -318,13 +329,13 @@ void MainWindow::SetAllChecks(bool onlyConfident, bool value) {
 // ---------- игнор-список ----------
 
 void MainWindow::ToggleIgnore(size_t idx) {
-    const UninstallEntry& e = entries_[idx];
+    const RegistryItem& e = entries_[idx];
     if (ignore_.Contains(e)) {
         ignore_.Remove(e);
-        ActionLog::Write(L"UNIGNORE", e.Name() + L" [" + e.FullRegPath() + L"]");
+        ActionLog::Write(L"UNIGNORE", e.Name() + L" [" + e.Describe() + L"]");
     } else {
         ignore_.Add(e);
-        ActionLog::Write(L"IGNORE", e.Name() + L" [" + e.FullRegPath() + L"]");
+        ActionLog::Write(L"IGNORE", e.Name() + L" [" + e.Describe() + L"]");
     }
     ignore_.Save();
     FillList();
@@ -410,7 +421,7 @@ void MainWindow::DeleteChecked() {
     size_t shown = 0, risky = 0;
     for (size_t idx : sel) {
         if (!entries_[idx].IsConfident()) ++risky;
-        if (shown < 10) { msg += L"  - " + entries_[idx].Name() + L"\n"; ++shown; }
+        if (shown < 10) { msg += L"  - " + entries_[idx].Name() + L" (" + entries_[idx].CategoryLabel() + L")\n"; ++shown; }
     }
     if (sel.size() > shown) msg += L"  ... и ещё " + Utils::Num(sel.size() - shown) + L"\n";
     if (risky > 0)
@@ -441,8 +452,8 @@ void MainWindow::DeleteChecked() {
     size_t removed = 0, failed = 0, skipped = 0;
     std::wstring errors;
     for (size_t idx : sel) {
-        const UninstallEntry& e = entries_[idx];
-        std::wstring what = e.Name() + L" [" + e.FullRegPath() + L"]";
+        const RegistryItem& e = entries_[idx];
+        std::wstring what = e.Name() + L" [" + e.Describe() + L"]";
         SetStatus(L"Удаляю: " + e.Name());
 
         if (!backup.Backup(e)) {
@@ -484,7 +495,7 @@ void MainWindow::DeleteChecked() {
 void MainWindow::ShowContextMenu(int row) {
     if (row < 0 || static_cast<size_t>(row) >= view_.size()) return;
     size_t idx = view_[row];
-    const UninstallEntry& e = entries_[idx];
+    const RegistryItem& e = entries_[idx];
 
     HMENU menu = CreatePopupMenu();
     AppendMenuW(menu, MF_STRING, ID_MENU_OPEN, L"Открыть расположение");
@@ -505,7 +516,7 @@ void MainWindow::ShowContextMenu(int row) {
     else if (cmd == ID_MENU_IGNORE) ToggleIgnore(idx);
 }
 
-void MainWindow::OpenLocation(const UninstallEntry& e) {
+void MainWindow::OpenLocation(const RegistryItem& e) {
     std::wstring p = e.Path();
     if (p.empty()) {
         MessageBoxW(hwnd_, L"Для этой записи путь не определён.", L"RegistryCleaner", MB_OK);
@@ -528,14 +539,8 @@ void MainWindow::OpenLocation(const UninstallEntry& e) {
     ShellExecuteW(hwnd_, L"open", L"explorer.exe", arg.c_str(), nullptr, SW_SHOWNORMAL);
 }
 
-void MainWindow::ShowInRegedit(const UninstallEntry& e) {
-    std::wstring tail = L"\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\" + e.KeyName();
-    std::wstring full;
-    switch (e.Hive()) {
-        case RegHive::CurrentUser:    full = L"HKEY_CURRENT_USER\\SOFTWARE" + tail; break;
-        case RegHive::LocalMachine32: full = L"HKEY_LOCAL_MACHINE\\SOFTWARE\\WOW6432Node" + tail; break;
-        default:                      full = L"HKEY_LOCAL_MACHINE\\SOFTWARE" + tail; break;
-    }
+void MainWindow::ShowInRegedit(const RegistryItem& e) {
+    std::wstring full = e.RegeditPath();
 
     // regedit читает LastKey только при запуске, поэтому закрываем уже открытый
     HWND old = FindWindowW(L"RegEdit_RegEdit", nullptr);

@@ -5,7 +5,7 @@
 #include <vector>
 #include "Console.h"
 #include "Utils.h"
-#include "UninstallEntry.h"
+#include "RegistryItem.h"
 #include "RegistryScanner.h"
 #include "BackupManager.h"
 #include "RestorePointManager.h"
@@ -15,7 +15,7 @@ class App {
 public:
     int Run() {
         RegistryScanner scanner;
-        std::vector<UninstallEntry> found = scanner.Scan();
+        std::vector<RegistryItem> found = scanner.Scan();
 
         Console::Print(L"Проверено записей: " + Utils::Num(scanner.TotalChecked()) + L"\n\n");
 
@@ -23,19 +23,19 @@ public:
         PrintGroup(found, false, L"=== Нужна проверка (системные установщики): ");
 
         // выбор разрешён только из группы "Высокая уверенность"
-        std::vector<const UninstallEntry*> candidates;
+        std::vector<const RegistryItem*> candidates;
         for (const auto& e : found)
             if (e.IsConfident()) candidates.push_back(&e);
         if (candidates.empty()) return 0;
 
-        std::vector<const UninstallEntry*> selected = AskSelection(candidates);
+        std::vector<const RegistryItem*> selected = AskSelection(candidates);
         if (selected.empty()) { Console::Print(L"Ничего не выбрано. Выход.\n"); return 0; }
 
         return DeleteFlow(selected);
     }
 
 private:
-    size_t PrintGroup(const std::vector<UninstallEntry>& list, bool confident,
+    size_t PrintGroup(const std::vector<RegistryItem>& list, bool confident,
                       const std::wstring& title) {
         size_t count = 0;
         for (const auto& e : list) if (e.IsConfident() == confident) ++count;
@@ -51,8 +51,8 @@ private:
         return count;
     }
 
-    std::vector<const UninstallEntry*> AskSelection(
-            const std::vector<const UninstallEntry*>& candidates) {
+    std::vector<const RegistryItem*> AskSelection(
+            const std::vector<const RegistryItem*>& candidates) {
         Console::Print(L"Введите номера записей из группы \"Высокая уверенность\" для удаления\n"
                        L"(через пробел, например: 1 2 4). Пустая строка - выход.\n> ");
         std::string line;
@@ -73,12 +73,12 @@ private:
             }
         }
 
-        std::vector<const UninstallEntry*> result;
+        std::vector<const RegistryItem*> result;
         for (size_t n : nums) result.push_back(candidates[n - 1]);
         return result;
     }
 
-    int DeleteFlow(const std::vector<const UninstallEntry*>& selected) {
+    int DeleteFlow(const std::vector<const RegistryItem*>& selected) {
         Console::Print(L"\nБудут удалены записи реестра:\n");
         for (const auto* e : selected)
             Console::Print(L"  - " + e->Name() + L"\n");

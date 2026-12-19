@@ -22,4 +22,9 @@ namespace Utils {
     bool ReadFileUtf8(const std::wstring& path, std::wstring& out);
     bool WriteFileUtf8(const std::wstring& path, const std::wstring& text, bool bom);
     std::wstring Timestamp();   // "ГГГГ-ММ-ДД ЧЧ:ММ:СС"
+
+    std::wstring ExpandEnv(const std::wstring& s);                 // раскрывает %VAR%
+    std::wstring ExtractExeFile(const std::wstring& command);      // абсолютный путь к .exe или ""
+    bool ConfidentlyStale(const std::wstring& filePath);           // файла нет, и нет оснований сомневаться
+    bool LooksRelocated(const std::wstring& path);   // похоже, программу перенесли в Program Files
 }
